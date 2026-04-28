@@ -1,0 +1,133 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// MERCHANT MODEL
+// ============================================================================
+/// Represents a business entity or merchant that uses the payment gateway.
+/// Stores essential merchant information and metadata.
+model Merchant {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  /// Unique MCC (Merchant Category Code) per ISO 18245
+  mcc       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  terminals   GatewayTerminal[]
+  transactions Transaction[]
+  auditLogs   AuditLog[]
+
+  @@index([email])
+  @@index([mcc])
+}
+
+// ============================================================================
+// GATEWAY TERMINAL MODEL
+// ============================================================================
+/// Represents hardware or digital terminals (ATM, POS, online checkout) connected
+/// to a Merchant. Each terminal is uniquely identified and logs all associated transactions.
+model GatewayTerminal {
+  id          String   @id @default(uuid())
+  merchantId  String
+  name        String
+  /// Serial number or unique identifier of the physical/digital terminal
+  serialNo    String   @unique
+  /// Terminal type classification (ATM, POS, Online, etc.)
+  terminalType String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  merchant     Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([merchantId])
+  @@index([serialNo])
+  @@index([isActive])
+}
+
+// ============================================================================
+// TRANSACTION MODEL
+// ============================================================================
+/// The core transaction model representing payment/transfer operations.
+/// Implements financial-grade design patterns:
+/// - BigInt for amounts (prevents floating-point errors)
+/// - Idempotency keys for distributed retry safety
+/// - Version control for optimistic locking
+/// - Status tracking for transaction lifecycle management
+model Transaction {
+  id              String   @id @default(uuid())
+  merchantId      String
+  terminalId      String
+  /// Unique idempotency key for retry safety in distributed systems
+  idempotencyKey  String   @unique
+  /// Amount in smallest currency unit (e.g., cents for USD)
+  amountCents     BigInt
+  /// ISO 4217 currency code
+  currency        String   @default("USD")
+  /// Current transaction status
+  status          String   @default("PENDING")
+  /// Version for optimistic locking to prevent race conditions
+  version         Int      @default(1)
+  /// Reference ID from external payment processors
+  externalRefId   String?
+  /// Description or memo for the transaction
+  description     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  merchant        Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  terminal        GatewayTerminal @relation(fields: [terminalId], references: [id], onDelete: Cascade)
+  auditLogs       AuditLog[]
+
+  @@unique([idempotencyKey])
+  @@index([merchantId])
+  @@index([terminalId])
+  @@index([idempotencyKey])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// AUDIT LOG MODEL
+// ============================================================================
+/// Immutable transaction audit trail. Tracks every status change and stores
+/// raw payloads from external banking APIs without breaking relational integrity.
+/// Uses JSONB for flexible storage of third-party API responses.
+model AuditLog {
+  id             String   @id @default(uuid())
+  transactionId  String
+  merchantId     String
+  /// Previous status before the state change
+  previousStatus String?
+  /// New status after the state change
+  newStatus      String
+  /// Raw payload or response from external banking/payment APIs (stored as JSONB)
+  rawPayload     Json?
+  /// Reason or message explaining the status change
+  reason         String?
+  createdAt      DateTime @default(now())
+
+  // Relations
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  merchant       Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@index([merchantId])
+  @@index([newStatus])
+  @@index([createdAt])
+}

@@ -1,0 +1,31 @@
+{
+  "name": "fintech-database-schema",
+  "version": "1.0.0",
+  "description": "Enterprise FinTech Relational Database Schema (PostgreSQL / Prisma)",
+  "main": "index.js",
+  "scripts": {
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio",
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "keywords": [
+    "fintech",
+    "postgresql",
+    "prisma",
+    "database-schema",
+    "payment-gateway",
+    "transaction-routing"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@prisma/cli": "^5.19.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.19.0"
+  }
+}
